@@ -134,11 +134,35 @@ static const uint32_t m_status_all_msk = NRF_NFCT_ERROR_FRAMEDELAYTIMEOUT_MASK |
 #endif
                                          0;
 
+typedef struct {
+    uint8_t file;
+    int line;
+} nfc_dbg_t;
+
+#define NFC_DBG_CAPACITY    1024U
+
+volatile uint16_t nfc_dbg_buffer_idx = 0;
+nfc_dbg_t nfc_dbg_buffer[NFC_DBG_CAPACITY];
+
+#define NFC_DBG_LOG_HERE()                             \
+    do {                                               \
+        uint16_t idx = nfc_dbg_buffer_idx;             \
+        if (idx < NFC_DBG_CAPACITY) {                  \
+            nfc_dbg_buffer[idx].file = 0U;             \
+            nfc_dbg_buffer[idx].line = (int)__LINE__;  \
+            idx++;                                     \
+            nfc_dbg_buffer_idx = idx;                  \
+        }                                              \
+    } while (0)
+
+
 /**
  * @brief Common part of the setup used for the NFCT initialization and reinitialization.
  */
 static void nfct_hw_init_setup(void)
 {
+    NFC_DBG_LOG_HERE();
+
     /* Use Window Grid frame delay mode. */
     nrfy_nfct_frame_delay_mode_set(NRF_NFCT, NRF_NFCT_FRAME_DELAY_MODE_WINDOWGRID);
 
@@ -150,10 +174,12 @@ static void nfct_frame_delay_max_set(bool default_delay)
 {
     if (default_delay)
     {
+        NFC_DBG_LOG_HERE();
         nrfy_nfct_frame_delay_max_set(NRF_NFCT, NRF_NFCT_FAME_DELAY_MAX_DEFAULT);
     }
     else
     {
+        NFC_DBG_LOG_HERE();
         nrfy_nfct_frame_delay_max_set(NRF_NFCT, m_nfct_cb.frame_delay_max);
     }
 }
@@ -162,6 +188,8 @@ static void nfct_trims_apply(void)
 {
 #if NRFY_NFCT_HAS_BIAS_CONFIG_TRIM_REG && defined(FICR_TRIM_GLOBAL_NFCT_BIASCFG_VALUE_Msk)
     nrf_nfct_bias_config_t bias_cfg;
+
+    NFC_DBG_LOG_HERE();
 
     bias_cfg.trim_ibpsr = (NRF_FICR->TRIM.GLOBAL.NFCT.BIASCFG & NFCT_BIASCFG_TRIMIBPSR_Msk)
                           >> NFCT_BIASCFG_TRIMIBPSR_Pos;
@@ -186,6 +214,8 @@ static void nfct_trims_apply(void)
  */
 static void nfct_field_event_handler(volatile nrfx_nfct_field_state_t field_state)
 {
+    NFC_DBG_LOG_HERE();
+
     nrfx_nfct_evt_t nfct_evt;
 
 #if NRF_ERRATA_STATIC_CHECK(52, 190) || NRF_ERRATA_STATIC_CHECK(53, 70) || \
@@ -194,6 +224,8 @@ static void nfct_field_event_handler(volatile nrfx_nfct_field_state_t field_stat
          NRF_ERRATA_DYNAMIC_CHECK(54L, 60)) &&
         m_timer_workaround.fieldevents_filter_active)
     {
+        NFC_DBG_LOG_HERE();
+    
         return;
     }
 #endif
@@ -201,6 +233,8 @@ static void nfct_field_event_handler(volatile nrfx_nfct_field_state_t field_stat
     if (field_state == NRFX_NFC_FIELD_STATE_UNKNOWN)
     {
         /* Probe NFC field */
+        NFC_DBG_LOG_HERE();
+
         field_state = (nrfx_nfct_field_check()) ? NRFX_NFC_FIELD_STATE_ON :
                                                   NRFX_NFC_FIELD_STATE_OFF;
     }
@@ -211,12 +245,18 @@ static void nfct_field_event_handler(volatile nrfx_nfct_field_state_t field_stat
     switch (field_state)
     {
         case NRFX_NFC_FIELD_STATE_ON:
+            NFC_DBG_LOG_HERE();
+
             if (!m_nfct_cb.field_on)
             {
+                NFC_DBG_LOG_HERE();
+
 #if NRF_ERRATA_STATIC_CHECK(52, 190) || NRF_ERRATA_STATIC_CHECK(53, 70) || \
     NRF_ERRATA_STATIC_CHECK(54L, 60)
                 if (NRF_ERRATA_DYNAMIC_CHECK(52, 190) || NRF_ERRATA_DYNAMIC_CHECK(53, 70) ||
                     NRF_ERRATA_DYNAMIC_CHECK(54L, 60)) {
+                    NFC_DBG_LOG_HERE();
+
                     m_timer_workaround.is_hfclk_on               = false;
                     m_timer_workaround.is_delayed                = false;
                     m_timer_workaround.fieldevents_filter_active = true;
@@ -228,6 +268,8 @@ static void nfct_field_event_handler(volatile nrfx_nfct_field_state_t field_stat
 #if NRF_ERRATA_STATIC_CHECK(52, 79)
                 if (NRF_ERRATA_DYNAMIC_CHECK(52, 79))
                 {
+                    NFC_DBG_LOG_HERE();
+
                     nrfx_timer_clear(&m_timer_workaround.timer);
                     nrfx_timer_enable(&m_timer_workaround.timer);
                     m_timer_workaround.field_state_cnt = 0;
@@ -241,8 +283,12 @@ static void nfct_field_event_handler(volatile nrfx_nfct_field_state_t field_stat
             break;
 
         case NRFX_NFC_FIELD_STATE_OFF:
+            NFC_DBG_LOG_HERE();
+    
             if (m_nfct_cb.field_on)
             {
+                NFC_DBG_LOG_HERE();
+
                 nrfy_nfct_task_trigger(NRF_NFCT, NRF_NFCT_TASK_SENSE);
                 nrfy_nfct_int_disable(NRF_NFCT, NRFX_NFCT_RX_INT_MASK | NRFX_NFCT_TX_INT_MASK);
                 m_nfct_cb.field_on = false;
@@ -250,6 +296,8 @@ static void nfct_field_event_handler(volatile nrfx_nfct_field_state_t field_stat
 
                 if (NRF_ERRATA_DYNAMIC_CHECK(52, 218) || NRF_ERRATA_DYNAMIC_CHECK(53, 71))
                 {
+                    NFC_DBG_LOG_HERE();
+
                     nfct_frame_delay_max_set(true);
                 }
 
@@ -267,10 +315,14 @@ static void nfct_field_event_handler(volatile nrfx_nfct_field_state_t field_stat
     NRF_ERRATA_STATIC_CHECK(54L, 60)
 static void nfct_activate_check(void)
 {
+    NFC_DBG_LOG_HERE();
+
     static bool is_field_validation_pending = false;
 
     if (is_field_validation_pending)
     {
+        NFC_DBG_LOG_HERE();
+
         is_field_validation_pending                  = false;
         m_timer_workaround.fieldevents_filter_active = false;
 
@@ -281,6 +333,8 @@ static void nfct_activate_check(void)
 
     if ((m_timer_workaround.is_hfclk_on) && (m_timer_workaround.is_delayed))
     {
+        NFC_DBG_LOG_HERE();
+
         nrfy_nfct_task_trigger(NRF_NFCT, NRF_NFCT_TASK_ACTIVATE);
         is_field_validation_pending = true;
 
@@ -294,6 +348,8 @@ static void nfct_activate_check(void)
 #if NRF_ERRATA_STATIC_CHECK(52, 141)
 static inline void nfct_reset(void)
 {
+    NFC_DBG_LOG_HERE();
+
     nrfy_nfct_parameters_t nfct_params;
 
     // Save parameter settings before the reset of the NFCT peripheral.
@@ -323,10 +379,16 @@ static inline void nfct_reset(void)
 #if NRF_ERRATA_STATIC_CHECK(52, 79)
 static void nfct_field_poll(void)
 {
+    NFC_DBG_LOG_HERE();
+
     if (!nrfx_nfct_field_check())
     {
+        NFC_DBG_LOG_HERE();
+
         if (++m_timer_workaround.field_state_cnt > NRFX_NFCT_FIELDLOST_THR)
         {
+            NFC_DBG_LOG_HERE();
+
             nrfx_nfct_evt_t nfct_evt =
             {
                 .evt_id = NRFX_NFCT_EVT_FIELD_LOST,
@@ -357,6 +419,8 @@ static void nfct_field_poll(void)
     NRF_ERRATA_STATIC_CHECK(53, 70) || NRF_ERRATA_STATIC_CHECK(54L, 60)
 static void nfct_field_timer_handler(nrf_timer_event_t event_type, void * p_context)
 {
+        NFC_DBG_LOG_HERE();
+
     (void)p_context;
 
     if (event_type != NRF_TIMER_EVENT_COMPARE0)
@@ -369,6 +433,8 @@ static void nfct_field_timer_handler(nrf_timer_event_t event_type, void * p_cont
     if (NRF_ERRATA_DYNAMIC_CHECK(52, 190) || NRF_ERRATA_DYNAMIC_CHECK(53, 70) ||
         NRF_ERRATA_DYNAMIC_CHECK(54L, 60))
     {
+        NFC_DBG_LOG_HERE();
+
         m_timer_workaround.is_delayed = true;
         nrfx_timer_disable(&m_timer_workaround.timer);
         nfct_activate_check();
@@ -377,6 +443,8 @@ static void nfct_field_timer_handler(nrf_timer_event_t event_type, void * p_cont
 #if NRF_ERRATA_STATIC_CHECK(52, 79)
     if (NRF_ERRATA_DYNAMIC_CHECK(52, 79))
     {
+        NFC_DBG_LOG_HERE();
+
         nfct_field_poll();
     }
 #endif
@@ -428,11 +496,15 @@ nrf_nfct_sensres_nfcid1_size_t nfct_nfcid1_size_to_sensres_size(uint8_t nfcid1_s
 
 static inline void nrfx_nfct_rxtx_int_enable(uint32_t rxtx_int_mask)
 {
+    NFC_DBG_LOG_HERE();
+
     nrfy_nfct_int_enable(NRF_NFCT, rxtx_int_mask & m_nfct_cb.config.rxtx_int_mask);
 }
 
 static void nfct_stop_tx(void)
 {
+    NFC_DBG_LOG_HERE();
+
 #if NRF_NFCT_HAS_STOPTX_TASK
     nrfy_nfct_task_trigger(NRF_NFCT, NRF_NFCT_TASK_STOPTX);
 #else
@@ -448,6 +520,8 @@ static void nfct_stop_tx(void)
 
 int nrfx_nfct_init(nrfx_nfct_config_t const * p_config)
 {
+    NFC_DBG_LOG_HERE();
+
     NRFX_ASSERT(p_config);
 
     int err_code = 0;
@@ -467,6 +541,8 @@ int nrfx_nfct_init(nrfx_nfct_config_t const * p_config)
     /* Make sure that NFC pads are configured as NFCT antenna pins. */
     if (!nrfy_nfct_pad_config_enable_check(NRF_NFCT))
     {
+        NFC_DBG_LOG_HERE();
+
         err_code = -EPERM;
         NRFX_LOG_WARNING("Function: %s, error code: %s.",
                          __func__,
@@ -486,6 +562,8 @@ int nrfx_nfct_init(nrfx_nfct_config_t const * p_config)
     if (NRF_ERRATA_DYNAMIC_CHECK(52, 79) || NRF_ERRATA_DYNAMIC_CHECK(52, 190) ||
         NRF_ERRATA_DYNAMIC_CHECK(53, 70) || NRF_ERRATA_DYNAMIC_CHECK(54L, 60))
     {
+            NFC_DBG_LOG_HERE();
+
         err_code = nfct_field_timer_config(p_config->irq_priority);
     }
 #endif
@@ -501,6 +579,8 @@ int nrfx_nfct_init(nrfx_nfct_config_t const * p_config)
 
 void nrfx_nfct_uninit(void)
 {
+        NFC_DBG_LOG_HERE();
+
     nrfx_nfct_disable();
 
     nrfy_nfct_int_uninit(NRF_NFCT);
@@ -510,6 +590,8 @@ void nrfx_nfct_uninit(void)
     if (NRF_ERRATA_DYNAMIC_CHECK(52, 79) || NRF_ERRATA_DYNAMIC_CHECK(52, 190) ||
         NRF_ERRATA_DYNAMIC_CHECK(53, 70) || NRF_ERRATA_DYNAMIC_CHECK(54L, 60))
     {
+            NFC_DBG_LOG_HERE();
+
         nrfx_timer_uninit(&m_timer_workaround.timer);
     }
 #endif
@@ -525,6 +607,8 @@ bool nrfx_nfct_init_check(void)
 
 void nrfx_nfct_enable(void)
 {
+        NFC_DBG_LOG_HERE();
+
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
 
     nrfy_nfct_error_status_clear(NRF_NFCT, m_status_all_msk);
@@ -541,6 +625,8 @@ void nrfx_nfct_enable(void)
 
 void nrfx_nfct_disable(void)
 {
+        NFC_DBG_LOG_HERE();
+
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
 
     nrfy_nfct_int_disable(NRF_NFCT, NRF_NFCT_DISABLE_ALL_INT);
@@ -568,6 +654,7 @@ bool nrfx_nfct_field_check(void)
 int nrfx_nfct_rx(nrfx_nfct_data_desc_t const * p_rx_data)
 {
     int err;
+    NFC_DBG_LOG_HERE();
 
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
     NRFX_ASSERT(p_rx_data);
@@ -576,6 +663,8 @@ int nrfx_nfct_rx(nrfx_nfct_data_desc_t const * p_rx_data)
     // signal error if they are not.
     if (!nrf_dma_accessible_check(NRF_NFCT, p_rx_data->p_data))
     {
+            NFC_DBG_LOG_HERE();
+
         err = -EACCES;
         NRFX_LOG_WARNING("Function: %s, error code: %s.",
                          __func__,
@@ -606,6 +695,8 @@ int nrfx_nfct_rx(nrfx_nfct_data_desc_t const * p_rx_data)
 int nrfx_nfct_tx(nrfx_nfct_data_desc_t const * p_tx_data,
                  nrf_nfct_frame_delay_mode_t   delay_mode)
 {
+    NFC_DBG_LOG_HERE();
+
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
     NRFX_ASSERT(p_tx_data);
     NRFX_ASSERT(p_tx_data->p_data);
@@ -614,6 +705,8 @@ int nrfx_nfct_tx(nrfx_nfct_data_desc_t const * p_tx_data,
 
     if (p_tx_data->data_size == 0)
     {
+            NFC_DBG_LOG_HERE();
+
         return -E2BIG;
     }
 
@@ -621,6 +714,8 @@ int nrfx_nfct_tx(nrfx_nfct_data_desc_t const * p_tx_data,
     // signal error if they are not.
     if (!nrf_dma_accessible_check(NRF_NFCT, p_tx_data->p_data))
     {
+            NFC_DBG_LOG_HERE();
+
         err = -EACCES;
         NRFX_LOG_WARNING("Function: %s, error code: %s.",
                          __func__,
@@ -634,10 +729,14 @@ int nrfx_nfct_tx(nrfx_nfct_data_desc_t const * p_tx_data,
     if (nrfy_nfct_event_check(NRF_NFCT, NRF_NFCT_EVENT_TXFRAMESTART) &&
         nrfy_nfct_int_enable_check(NRF_NFCT, NRF_NFCT_INT_TXFRAMESTART_MASK))
     {
+            NFC_DBG_LOG_HERE();
+
         err = -EBUSY;
     }
     else
     {
+            NFC_DBG_LOG_HERE();
+
         /* In case when Tx operation was scheduled with delay, stop scheduled Tx operation. */
         nfct_stop_tx();
 
@@ -667,6 +766,8 @@ int nrfx_nfct_tx(nrfx_nfct_data_desc_t const * p_tx_data,
 
     if (err == 0)
     {
+            NFC_DBG_LOG_HERE();
+
         NRFX_LOG_INFO("Tx start");
     }
 
@@ -676,6 +777,8 @@ int nrfx_nfct_tx(nrfx_nfct_data_desc_t const * p_tx_data,
 int nrfx_nfct_bits_tx(nrfx_nfct_data_desc_t const * p_tx_data,
                       nrf_nfct_frame_delay_mode_t   delay_mode)
 {
+        NFC_DBG_LOG_HERE();
+
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
     NRFX_ASSERT(p_tx_data);
     NRFX_ASSERT(p_tx_data->p_data);
@@ -684,6 +787,8 @@ int nrfx_nfct_bits_tx(nrfx_nfct_data_desc_t const * p_tx_data,
 
     if (p_tx_data->data_size == 0)
     {
+            NFC_DBG_LOG_HERE();
+
         return -E2BIG;
     }
 
@@ -691,6 +796,8 @@ int nrfx_nfct_bits_tx(nrfx_nfct_data_desc_t const * p_tx_data,
     // signal error if they are not.
     if (!nrf_dma_accessible_check(NRF_NFCT, p_tx_data->p_data))
     {
+            NFC_DBG_LOG_HERE();
+
         err = -EACCES;
         NRFX_LOG_WARNING("Function: %s, error code: %s.",
                          __func__,
@@ -702,6 +809,8 @@ int nrfx_nfct_bits_tx(nrfx_nfct_data_desc_t const * p_tx_data,
     uint32_t buffer_length = NRFX_NFCT_BITS_TO_BYTES(p_tx_data->data_size);
     if (p_tx_data->data_size & NFCT_TXD_AMOUNT_TXDATABITS_Msk)
     {
+            NFC_DBG_LOG_HERE();
+
         ++buffer_length;
     }
 
@@ -711,6 +820,8 @@ int nrfx_nfct_bits_tx(nrfx_nfct_data_desc_t const * p_tx_data,
     if (nrfy_nfct_event_check(NRF_NFCT, NRF_NFCT_EVENT_TXFRAMESTART) &&
         nrfy_nfct_int_enable_check(NRF_NFCT, NRF_NFCT_INT_TXFRAMESTART_MASK))
     {
+            NFC_DBG_LOG_HERE();
+
         err = -EBUSY;
     }
     else
@@ -744,6 +855,8 @@ int nrfx_nfct_bits_tx(nrfx_nfct_data_desc_t const * p_tx_data,
 
     if (err == 0)
     {
+            NFC_DBG_LOG_HERE();
+
         NRFX_LOG_INFO("Tx start");
     }
 
@@ -752,6 +865,8 @@ int nrfx_nfct_bits_tx(nrfx_nfct_data_desc_t const * p_tx_data,
 
 void nrfx_nfct_state_force(nrfx_nfct_state_t state)
 {
+        NFC_DBG_LOG_HERE();
+
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
 
 #if NRF_ERRATA_STATIC_CHECK(52, 190) || NRF_ERRATA_STATIC_CHECK(53, 70) || \
@@ -760,6 +875,8 @@ void nrfx_nfct_state_force(nrfx_nfct_state_t state)
          NRF_ERRATA_DYNAMIC_CHECK(54L, 60)) &&
         (state == NRFX_NFCT_STATE_ACTIVATED))
     {
+            NFC_DBG_LOG_HERE();
+
         m_timer_workaround.is_hfclk_on = true;
         /* NFCT will be activated based on additional conditions */
         nfct_activate_check();
@@ -771,27 +888,37 @@ void nrfx_nfct_state_force(nrfx_nfct_state_t state)
 
 void nrfx_nfct_init_substate_force(nrfx_nfct_active_state_t sub_state)
 {
+        NFC_DBG_LOG_HERE();
+
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
 
     if (sub_state == NRFX_NFCT_ACTIVE_STATE_DEFAULT)
     {
+            NFC_DBG_LOG_HERE();
+
 #if defined(NFCT_SLEEPSTATE_SLEEPSTATE_Msk)
         if (nrf_nfct_sleep_state_get(NRF_NFCT) == NRF_NFCT_SLEEP_STATE_SLEEP_A)
 #else
         if (((*(uint32_t volatile *)(0x40005420)) & 0x1UL) == (1UL))
 #endif
         {
+                NFC_DBG_LOG_HERE();
+
             // Default state is SLEEP_A
             nrfy_nfct_task_trigger(NRF_NFCT, NRF_NFCT_TASK_GOSLEEP);
         }
         else
         {
+                NFC_DBG_LOG_HERE();
+
             // Default state is IDLE
             nrfy_nfct_task_trigger(NRF_NFCT, NRF_NFCT_TASK_GOIDLE);
         }
     }
     else
     {
+            NFC_DBG_LOG_HERE();
+
         nrfy_nfct_task_trigger(NRF_NFCT, (nrf_nfct_task_t) sub_state);
     }
 
@@ -803,12 +930,16 @@ void nrfx_nfct_init_substate_force(nrfx_nfct_active_state_t sub_state)
 
 int nrfx_nfct_parameter_set(nrfx_nfct_param_t const * p_param)
 {
+        NFC_DBG_LOG_HERE();
+
     NRFX_ASSERT(p_param);
 
     switch (p_param->id)
     {
         case NRFX_NFCT_PARAM_ID_FDT:
         {
+                NFC_DBG_LOG_HERE();
+
             uint32_t delay     = p_param->data.fdt;
             uint32_t delay_thr = NRF_NFCT_FRAME_DELAY_MAX_MAX_VALUE;
             uint32_t delay_max;
@@ -816,6 +947,7 @@ int nrfx_nfct_parameter_set(nrfx_nfct_param_t const * p_param)
             delay_max = (delay > delay_thr) ? delay_thr : delay;
             if (delay_max < m_nfct_cb.frame_delay_min)
             {
+                NFC_DBG_LOG_HERE();
                 return -EINVAL;
             }
 
@@ -825,6 +957,7 @@ int nrfx_nfct_parameter_set(nrfx_nfct_param_t const * p_param)
 
         case NRFX_NFCT_PARAM_ID_FDT_MIN:
         {
+            NFC_DBG_LOG_HERE();
             uint32_t delay = p_param->data.fdt_min;
             uint32_t delay_thr = NRF_NFCT_FRAME_DELAY_MAX_MAX_VALUE;
             uint32_t delay_min;
@@ -832,6 +965,7 @@ int nrfx_nfct_parameter_set(nrfx_nfct_param_t const * p_param)
             delay_min = (delay > delay_thr) ? delay_thr : delay;
             if (delay_min > m_nfct_cb.frame_delay_max)
             {
+            NFC_DBG_LOG_HERE();
                 return -EINVAL;
             }
 
@@ -841,8 +975,10 @@ int nrfx_nfct_parameter_set(nrfx_nfct_param_t const * p_param)
         }
 
         case NRFX_NFCT_PARAM_ID_SEL_RES:
+            NFC_DBG_LOG_HERE();
             if (p_param->data.sel_res_protocol > NRF_NFCT_SELRES_PROTOCOL_NFCDEP_T4AT)
             {
+            NFC_DBG_LOG_HERE();
                 return -EINVAL;
             }
 
@@ -852,6 +988,7 @@ int nrfx_nfct_parameter_set(nrfx_nfct_param_t const * p_param)
 
         case NRFX_NFCT_PARAM_ID_NFCID1:
         {
+            NFC_DBG_LOG_HERE();
             nrf_nfct_sensres_nfcid1_size_t id_size_mask;
 
             id_size_mask = nfct_nfcid1_size_to_sensres_size(p_param->data.nfcid1.id_size);
@@ -869,6 +1006,8 @@ int nrfx_nfct_parameter_set(nrfx_nfct_param_t const * p_param)
 int nrfx_nfct_nfcid1_default_bytes_get(uint8_t * const p_nfcid1_buff,
                                               uint32_t        nfcid1_buff_len)
 {
+        NFC_DBG_LOG_HERE();
+
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
     NRFX_ASSERT(p_nfcid1_buff);
 
@@ -921,6 +1060,7 @@ int nrfx_nfct_nfcid1_default_bytes_get(uint8_t * const p_nfcid1_buff,
 
 void nrfx_nfct_autocolres_enable(void)
 {
+    NFC_DBG_LOG_HERE();
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
 
 #if NRF_NFCT_HAS_AUTOCOLRES_CONFIG_REG
@@ -932,6 +1072,7 @@ void nrfx_nfct_autocolres_enable(void)
 
 void nrfx_nfct_autocolres_disable(void)
 {
+    NFC_DBG_LOG_HERE();
     NRFX_ASSERT(m_nfct_cb.state == NRFX_DRV_STATE_INITIALIZED);
 
 #if NRF_NFCT_HAS_AUTOCOLRES_CONFIG_REG
@@ -943,6 +1084,8 @@ void nrfx_nfct_autocolres_disable(void)
 
 void nrfx_nfct_irq_handler(void)
 {
+    NFC_DBG_LOG_HERE();
+
     nrfx_nfct_field_state_t current_field = NRFX_NFC_FIELD_STATE_NONE;
     uint32_t evt_mask = nrfy_nfct_events_process(NRF_NFCT,
                                         NRFY_EVENT_TO_INT_BITMASK(NRF_NFCT_EVENT_FIELDDETECTED)  |
@@ -959,6 +1102,7 @@ void nrfx_nfct_irq_handler(void)
 
     if (NRFX_NFCT_EVT_ACTIVE(FIELDDETECTED, evt_mask))
     {
+    NFC_DBG_LOG_HERE();
         current_field = NRFX_NFC_FIELD_STATE_ON;
 
         NRFX_LOG_DEBUG("Field detected");
@@ -966,6 +1110,7 @@ void nrfx_nfct_irq_handler(void)
 
     if (!NRF_ERRATA_DYNAMIC_CHECK(52, 79) && NRFX_NFCT_EVT_ACTIVE(FIELDLOST, evt_mask))
     {
+    NFC_DBG_LOG_HERE();
         current_field = (current_field == NRFX_NFC_FIELD_STATE_NONE) ?
                         NRFX_NFC_FIELD_STATE_OFF : NRFX_NFC_FIELD_STATE_UNKNOWN;
 
@@ -975,11 +1120,13 @@ void nrfx_nfct_irq_handler(void)
     /* Perform actions if any FIELD event is active */
     if (current_field != NRFX_NFC_FIELD_STATE_NONE)
     {
+    NFC_DBG_LOG_HERE();
         nfct_field_event_handler(current_field);
     }
 
     if (NRFX_NFCT_EVT_ACTIVE(RXFRAMESTART, evt_mask))
     {
+    NFC_DBG_LOG_HERE();
         nrfx_nfct_evt_t nfct_evt =
         {
             .evt_id = NRFX_NFCT_EVT_RX_FRAMESTART
@@ -990,6 +1137,7 @@ void nrfx_nfct_irq_handler(void)
 
     if (NRFX_NFCT_EVT_ACTIVE(RXFRAMEEND, evt_mask))
     {
+    NFC_DBG_LOG_HERE();
         nrfx_nfct_evt_t nfct_evt =
         {
             .evt_id = NRFX_NFCT_EVT_RX_FRAMEEND
@@ -1019,6 +1167,7 @@ void nrfx_nfct_irq_handler(void)
 
     if (NRFX_NFCT_EVT_ACTIVE(SELECTED, evt_mask))
     {
+    NFC_DBG_LOG_HERE();
         /* Clear also RX END and RXERROR events because SW does not take care of
            commands that were received before selecting the tag. */
         nrfy_nfct_event_clear(NRF_NFCT, NRF_NFCT_EVENT_RXFRAMEEND);
@@ -1043,6 +1192,7 @@ void nrfx_nfct_irq_handler(void)
 
     if (NRFX_NFCT_EVT_ACTIVE(ERROR, evt_mask))
     {
+    NFC_DBG_LOG_HERE();
         uint32_t err_status = nrfy_nfct_error_status_get(NRF_NFCT);
 
         nrfx_nfct_evt_t nfct_evt =
@@ -1072,6 +1222,7 @@ void nrfx_nfct_irq_handler(void)
 
     if (NRFX_NFCT_EVT_ACTIVE(TXFRAMESTART, evt_mask))
     {
+    NFC_DBG_LOG_HERE();
         if (m_nfct_cb.config.cb != NULL)
         {
             nrfx_nfct_evt_t nfct_evt;
@@ -1087,6 +1238,7 @@ void nrfx_nfct_irq_handler(void)
 
     if (NRFX_NFCT_EVT_ACTIVE(TXFRAMEEND, evt_mask))
     {
+    NFC_DBG_LOG_HERE();
         nrfx_nfct_evt_t nfct_evt =
         {
             .evt_id = NRFX_NFCT_EVT_TX_FRAMEEND
