@@ -274,6 +274,20 @@ static void nfct_activate_check(void)
         is_field_validation_pending                  = false;
         m_timer_workaround.fieldevents_filter_active = false;
 
+        /* At this moment NRF_NFCT_TASK_ACTIVATE task has aleady been triggered
+         * once and the NFCT should have already finished the ramp up procedure.
+         * It might happen (especially when the tag is inserted into an NFC field
+         * that is not being switched on/off by a reader) that the NFCT stucks
+         * in the ramp up state. As a workaround, when such condition is detected
+         * the NFCT is disabled and activated again.
+         */
+        nrf_nfct_tag_state_t nfctagstate = nrf_nfct_tag_state_get(NRF_NFCT);
+        if (nfctagstate == NRF_NFCT_TAG_STATE_RAMP_UP)
+        {
+            nrfy_nfct_task_trigger(NRF_NFCT, NRF_NFCT_TASK_DISABLE);
+            nrfy_nfct_task_trigger(NRF_NFCT, NRF_NFCT_TASK_ACTIVATE);
+        }
+
         // Check the field status and take action if field is lost.
         nfct_field_event_handler(NRFX_NFC_FIELD_STATE_UNKNOWN);
         return;
